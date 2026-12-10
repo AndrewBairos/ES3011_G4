@@ -1,0 +1,9 @@
+clr;
+clear;
+close all;
+import SimpleSmartMotor_h;
+import smc_header_h;
+motor = SimpleSmartMotor_h.SimpleSmartMotor();
+isConnected = motor.begin();
+
+
