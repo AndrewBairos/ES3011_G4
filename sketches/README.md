@@ -2,6 +2,14 @@
 
 **Task:** drive 1 m, turn 180°, drive 1 m back, carrying a stack of at least 6 blocks. We need one **position-control** script and one **velocity-control** script.
 
+> ## ⚠ Before you start: re-tune and re-calibrate
+>
+> **None of the numbers in the code are final.** Before the demo you need to:
+> 1. **Re-tune the PIDs** ([Step 1](#step-1-re-tune-the-pids-wheels-in-the-air-usb-plugged-in)). The gains come from one session with the wheels in the air on USB power, before the battery problem was found. Treat them as a starting point.
+> 2. **Calibrate on the floor** ([Step 3](#step-3-calibrate-on-the-floor-battery-only)). `WHEEL_DIAM_MM = 70`, `TRACK_MM = 92` and `RIGHT_TRIM = 1` are uncalibrated defaults. The robot won't hit the rubric distances until you measure and change them.
+>
+> Fix the left motor first ([next section](#-fix-first-the-left-motor-cuts-out-on-battery)), because the floor tests need both motors running on battery.
+
 **Rubric targets:**
 - Midpoint stop within **2 in (51 mm)** of the 1 m mark.
 - Final stop within **4 in (102 mm)** of the start.
@@ -22,14 +30,15 @@
 **Done:**
 - Motors found and directions checked: left `0x0A` (+1), right `0x0B` (−1).
 - Max speed measured at 91 / 96 rpm. `MAX_RPM` is set to 68 to leave headroom.
-- PIDs tuned. The results are at the bottom of this file, for the report.
+- PIDs tuned once, with the wheels in the air on USB power. These gains are a **starting point**, not final. The results are at the bottom of this file, for the report.
 - `demo_position` checked with the wheels in the air: 1 m in **4.65 s**, both wheels within **1°** of target, tracking each other closely.
 
 **Not done yet:**
 1. **Fix the left motor cutting out on battery.** See the next section. Do this first.
-2. Floor calibration: distance, straightness and turn, for both demos.
-3. `demo_velocity` hasn't been checked since the re-tune.
-4. Full runs with blocks.
+2. **Re-tune the PIDs** (Step 1).
+3. **In-air check** of both demos with the new gains (Step 2). `demo_velocity` hasn't been checked with the current gains at all.
+4. **Floor calibration** of distance, straightness and turn, for both demos (Step 3). Never done yet.
+5. Full runs with blocks (Step 4).
 
 **Ignore** the earlier turn-test results ("0 mm"). The left motor wasn't running at the time.
 
@@ -98,7 +107,24 @@ Near the top of `demo_position` and `demo_velocity`, under *run settings*:
 
 ---
 
-## Step 1: check in the air (USB plugged in)
+## Step 1: re-tune the PIDs (wheels in the air, USB plugged in)
+
+1. Prop the robot up so the wheels spin freely. Connect the battery and USB.
+2. Upload `robot_setup` and open Serial Monitor (115200, Newline). It sends the config gains to the motors at startup.
+3. **Position:** type `ps 360` (a 360° step). It ends with two lines like `L: overshoot 4.5 %, rise 0.520 s, final err -0.20`.
+   - **Goal:** `final err` under **2°** on both wheels. About 5% overshoot is fine, because the demo ramps speed up and down smoothly.
+   - Error too big: raise Kp with `pg <kp> <ki> <kd>`, e.g. `pg 12 0 0`, then `ps 360` again.
+   - Wheel buzzes or rocks back and forth: lower Kp.
+   - Keep Ki and Kd at **0**. Small Ki values do almost nothing in these motors, and Kd makes the demo crawl (see Step 2).
+4. **Velocity:** type `vs 60` (a 60 rpm step).
+   - **Goal:** `final err` under **2 rpm** on both wheels, with little overshoot.
+   - Error too big: raise Ki with `vg <kp> <ki> <kd>`, e.g. `vg 10 10 0.1`, then `vs 60` again. Ki values under about 1 do almost nothing; we needed 5 to 8.
+   - Speed swings up and down: lower Kp or Ki.
+5. Type `cfg`. Copy the printed block over the **ROBOT CONFIG** block in **all 3 sketches** and save each one.
+
+---
+
+## Step 2: check in the air (USB plugged in)
 
 1. Prop the robot up so the wheels spin freely. Connect the battery and USB.
 2. Upload `demo_position` with `RUN_MODE = 1`, then open Serial Monitor.
@@ -113,7 +139,9 @@ Near the top of `demo_position` and `demo_velocity`, under *run settings*:
 
 ---
 
-## Step 2: calibrate on the floor (battery only)
+## Step 3: calibrate on the floor (battery only)
+
+**Required.** The wheel size, track width and trim in the code are defaults, not measurements.
 
 **Setup:**
 - Mark a start line and the 1 m line with tape, plus a straight tape line between them.
@@ -152,7 +180,7 @@ Do the position calibration first. `WHEEL_DIAM_MM`, `TRACK_MM` and `RIGHT_TRIM` 
 
 ---
 
-## Step 3: full runs (`RUN_MODE = 0`)
+## Step 4: full runs (`RUN_MODE = 0`)
 
 1. Put the robot on the start line, aimed down the 1 m path. Press RESET and step back.
 2. **Expected:** about **12 s** for position, about **14 s** for velocity.
@@ -178,7 +206,7 @@ Change the value and re-upload; it takes about 15 s.
 
 ---
 
-## robot_setup console (optional, needs USB)
+## robot_setup console (needs USB; used for Step 1)
 
 Upload it, open Serial Monitor (115200, Newline), and type `help`.
 
@@ -206,7 +234,7 @@ The `d` / `t` / `vd` / `vt` floor tests need the cable, so use the RUN_MODE meth
 
 ## Tuning results (for the report)
 
-Measured with `robot_setup`, wheels in the air.
+Measured with `robot_setup`, wheels in the air, on Dec 11. Update these tables if you re-tune.
 
 **Position PID**, step tests at Kp = 10, Ki = 0:
 
