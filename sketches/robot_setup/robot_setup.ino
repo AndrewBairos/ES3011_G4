@@ -1,7 +1,3 @@
-// ES 3011 Final Project - robot setup / tuning / calibration console
-// Open the Serial Monitor at 115200 baud and type commands (type "help").
-// When everything works, type "cfg" and paste the printed block over the
-// ROBOT CONFIG block in demo_position, demo_velocity AND this sketch.
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -12,14 +8,14 @@
 #define RIGHT_ADDR 0x0B          // I2C address of RIGHT motor
 const int8_t LEFT_DIR  = +1;     // +1/-1 so a positive command rolls the robot FORWARD
 const int8_t RIGHT_DIR = -1;
-const float WHEEL_DIAM_MM = 70.0f;   // calibrate: robot_setup  d 1000  -> cald
-const float TRACK_MM      = 92.0f;   // wheel centre-to-centre; calibrate: t 720 -> calt
-const float RIGHT_TRIM    = 1.000f;  // >1 if robot veers RIGHT on straights, <1 if LEFT
-const float MAX_RPM       = 100.0f;  // ~75% of measured max (robot_setup: max)
-const float POS_KP = 1.0f, POS_KI = 0.0f, POS_KD = 0.0f;   // position PID
-const float VEL_KP = 1.0f, VEL_KI = 0.0f, VEL_KD = 0.0f;   // velocity PID
-const float VEL_DIST_TRIM = 1.000f;  // velocity demo only (robot_setup: vd -> calvd)
-const float VEL_TURN_TRIM = 1.000f;  // velocity demo only (robot_setup: vt -> calvt)
+const float WHEEL_DIAM_MM = 70.00f;   // calibrate: robot_setup  d 1000  -> cald
+const float TRACK_MM      = 92.00f;   // wheel centre-to-centre; calibrate: t 720 -> calt
+const float RIGHT_TRIM    = 1.0000f;  // >1 if robot veers RIGHT on straights, <1 if LEFT
+const float MAX_RPM       = 68.0f;    // ~75% of measured max (measured 91 / 96 rpm)
+const float POS_KP = 10.0000f, POS_KI = 0.0000f, POS_KD = 0.0000f;   // position PID (Kd 0: Kd 0.4 made streamed targets crawl)
+const float VEL_KP = 10.0000f, VEL_KI = 8.0000f, VEL_KD = 0.1000f;   // velocity PID (tuned: ~2% overshoot, <1 rpm error)
+const float VEL_DIST_TRIM = 1.0000f;  // velocity demo only (robot_setup: vd -> calvd)
+const float VEL_TURN_TRIM = 1.0000f;  // velocity demo only (robot_setup: vt -> calvt)
 // ===========================================================================================
 
 // Data types (declared before any function so Arduino prototypes compile)
@@ -85,7 +81,10 @@ void sendRpm(SimpleSmartMotor *m, int8_t dir, float rpm) {
   if (rpm == 0.0f) rpm = 0.01f;  // avoid write_rpm(0) re-home mid-move
   m->write_rpm(dir * rpm);
 }
-void stopBoth() { mL->write_rpm(0.0f); mR->write_rpm(0.0f); }
+void stopBoth() {           // stop, then hold position (quiet; a 0-rpm velocity hold can hunt)
+  mL->write_rpm(0.0f); mR->write_rpm(0.0f);
+  mL->write_angle(0); mR->write_angle(0);
+}
 
 void attachMotors() {
   delete mL; delete mR;
@@ -260,8 +259,20 @@ void turnTest(float deg, bool vel) {
   float arc = PI * track * deg / 360.0f;  // + = left (CCW)
   if (vel) moveVel(-arc, arc, trnSpd, trnAcc, vTurnTrim); else movePos(-arc, arc, trnSpd, trnAcc);
   lastTest = vel ? 'T' : 't'; lastCmd = deg;
-  Serial.println(vel ? F("Estimate the angle turned, then: calvt <actual_deg>")
-                     : F("Estimate the angle turned, then: calt <actual_deg>"));
+  Serial.println(F("Measure how far the LEFT wheel stopped from its tape mark (mm), then type:"));
+  Serial.println(F("  short <mm>   if it stopped BEFORE the mark  (did not turn far enough)"));
+  Serial.println(F("  over <mm>    if it went PAST the mark       (turned too far)"));
+  Serial.println(F("  short 0      if it stopped right on the mark"));
+}
+
+// Turn result measured at the wheel: each wheel travels pi*track/360 mm per robot degree.
+void wheelTurnCal(float mm, bool over) {
+  if (lastTest != 't' && lastTest != 'T') { Serial.println(F("! run t or vt first")); return; }
+  float errDeg = fabs(mm) / (PI * track / 360.0f);
+  float actual = fabs(lastCmd) + (over ? errDeg : -errDeg);
+  Serial.print(F("Robot actually turned about ")); Serial.print(actual, 1); Serial.println(F(" deg"));
+  calibrate(lastTest, actual);
+  Serial.println(F("New values are active now - run the turn again to check."));
 }
 
 void calibrate(char kind, float actual) {
@@ -308,6 +319,7 @@ void help() {
     "vs <rpm>             velocity step test, 3 s (wheels off ground; Serial Plotter)\n"
     "d <mm>  / t <deg>    drive straight / turn in place (+ = left), position control\n"
     "vd <mm> / vt <deg>   same with velocity control\n"
+    "short <mm> / over <mm>   after t or vt: how far the LEFT wheel stopped from its tape mark\n"
     "cald <mm> calt <deg> calvd <mm> calvt <deg>   enter what you measured after d/t/vd/vt\n"
     "wd <mm> tw <mm> trim <x> maxrpm <rpm>         set wheel diam / track / right trim / max rpm\n"
     "spd <mm/s> <mm/s2>   drive speed and accel for d/vd tests\n"
@@ -334,9 +346,11 @@ void handle(char *line) {
   else if (IS("ps") && s1) posStep(a1);
   else if (IS("vs") && s1) velStep(a1);
   else if (IS("d") && s1) driveTest(a1, false);
-  else if (IS("t") && s1) turnTest(a1, false);
+  else if (IS("t")) turnTest(s1 ? a1 : 360.0f, false);
   else if (IS("vd") && s1) driveTest(a1, true);
-  else if (IS("vt") && s1) turnTest(a1, true);
+  else if (IS("vt")) turnTest(s1 ? a1 : 360.0f, true);
+  else if (IS("short") && s1) wheelTurnCal(a1, false);
+  else if (IS("over") && s1) wheelTurnCal(a1, true);
   else if (IS("cald") && s1) calibrate('d', a1);
   else if (IS("calt") && s1) calibrate('t', a1);
   else if (IS("calvd") && s1) calibrate('D', a1);

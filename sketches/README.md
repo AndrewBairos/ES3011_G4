@@ -1,102 +1,229 @@
-# Robot code — how to test and run the demo
+# Robot code: how to finish testing and run the demo
+
+**Task:** drive 1 m, turn 180°, drive 1 m back, carrying a stack of at least 6 blocks. We need one **position-control** script and one **velocity-control** script.
+
+**Rubric targets:**
+- Midpoint stop within **2 in (51 mm)** of the 1 m mark.
+- Final stop within **4 in (102 mm)** of the start.
+- Each trial under **25 s**.
+- At least 6 blocks; up to 3 extra blocks score bonus points.
+- Unlimited trials within 8 minutes. The best trial counts.
 
 | Sketch | What it does |
 |---|---|
-| `robot_setup` | Serial console for setting the robot up: find the motors, tune the PIDs, calibrate distance and turns |
-| `demo_position` | Competition script, **position control**: 1 m out, 180° turn, 1 m back |
-| `demo_velocity` | Competition script, **velocity control**: same path |
-
-All three sketches start with the same **ROBOT CONFIG** block. Once the robot is tuned, type `cfg` in `robot_setup` and paste what it prints over that block in **all three** sketches.
-
-**Before you start:**
-- The `SimpleSMClib` library must be in `Documents\Arduino\libraries` (already installed on this laptop).
-- In the Arduino IDE, set **Board: Arduino Uno** and pick the robot's COM port.
-- In Serial Monitor, set the speed to **115200** and the line ending to **Newline**.
+| `demo_position` | Competition script, **position control** |
+| `demo_velocity` | Competition script, **velocity control** |
+| `robot_setup` | Serial console for setup and tuning. Needs the USB cable, so it's only useful with the wheels in the air |
 
 ---
 
-## 1. Find the motors (about 5 min, wheels off the ground)
+## Where things stand (Dec 11)
 
-Prop the robot on something so the wheels spin freely. Plug in the battery, then the USB cable.
+**Done:**
+- Motors found and directions checked: left `0x0A` (+1), right `0x0B` (−1).
+- Max speed measured at 91 / 96 rpm. `MAX_RPM` is set to 68 to leave headroom.
+- PIDs tuned. The results are at the bottom of this file, for the report.
+- `demo_position` checked with the wheels in the air: 1 m in **4.65 s**, both wheels within **1°** of target, tracking each other closely.
 
-1. Upload `robot_setup` and open Serial Monitor. It scans the I2C bus on boot.
-   - You should see **two** addresses, e.g. `0x0A 0x0B`.
-   - If you see none, check the JST cables and the battery.
-   - If you see only one, both motors may have the same address: ask the TA.
-2. Type `addr 0x0A 0x0B`, using the addresses the scan printed. The first is left, the second right; it's a guess for now.
-3. Type `jog L`. One wheel turns a quarter turn.
-   - If the **right** wheel moved, swap the addresses: `addr 0x0B 0x0A`.
-   - If the left wheel turned so the robot would roll **backward**, flip its sign: `dir -1 <right sign>`.
-4. Type `jog R` and fix the right wheel the same way.
-   - The wheels are mirror images, so expect one sign `+1` and the other `-1`.
-5. Type `max`. Both wheels spin at full speed for 2.5 s, then it prints a suggested `MAX_RPM`.
-   - Set it with `maxrpm <value>`.
-   - The cruise speed in the demos (300 mm/s) needs about **82 rpm**.
-   - If max rpm comes out under about 110, lower `DRIVE_SPEED` in both demos to `0.7 × max_rpm × 3.67` mm/s.
+**Not done yet:**
+1. **Fix the left motor cutting out on battery.** See the next section. Do this first.
+2. Floor calibration: distance, straightness and turn, for both demos.
+3. `demo_velocity` hasn't been checked since the re-tune.
+4. Full runs with blocks.
 
-## 2. Tune the PIDs (about 10 min, wheels off the ground)
+**Ignore** the earlier turn-test results ("0 mm"). The left motor wasn't running at the time.
 
-Close Serial Monitor and open **Tools → Serial Plotter** (it can also send commands). Each test plots 3 s, then prints overshoot, rise time and final error for each wheel.
+---
 
-**Position:**
-1. Type `ps 360`. This is a one-revolution step.
-2. Increase Kp with `pg <kp> 0 0`, e.g. `pg 2 0 0`, then `ps 360` again. Stop when the response is fast with a little overshoot.
-3. Add Kd to remove the overshoot, e.g. `pg 2 0 0.05`.
-4. If the final error is more than about 2°, add a small Ki, e.g. `pg 2 0.02 0.05`.
-5. Goal: **overshoot under 5 %, final error under 2°**.
+## ⚠ Fix first: the left motor cuts out on battery
 
-**Velocity:**
-1. Type `vs 80`.
-2. Tune with `vg <kp> <ki> <kd>`. Raise Kp until it reaches speed quickly, then add Ki until the final error is about 0.
-3. Goal: **little overshoot, no oscillation, final error under 2 rpm**.
+**Symptom:**
+- With the **USB cable plugged in**, both motors work perfectly.
+- On **battery only**, the left motor turns for about 1 second, then stops, while the right keeps going.
+- On the floor, the robot drives in circles.
+- The left motor and wheel themselves are fine: they turn together, and the motor reports correct positions on USB.
 
-When you're done, type `cfg`, copy the block it prints, and **save it somewhere**. Opening Serial Monitor or Plotter resets the board, and `robot_setup` then goes back to the values in its code.
+**Already checked:**
+- The battery was fully charged.
+- The Arduino's green power light stays on.
 
-## 3. Calibrate distance and turning (about 10 min, on the floor)
+So it's most likely a weak power connection to the left motor that only shows up when the motors draw current.
 
-Mark a start line with tape. The robot's reference point is the **middle of the axle** (between the wheels). Keep the USB cable loose so it doesn't pull the robot.
+**Try, in order.** After each step, test on battery only with the wheels in the air (press RESET):
+1. Press the **green board** straight down onto the Arduino, firmly along both rows of pins. It should sit flat with no gap. It's only held by a rubber band.
+2. Tug the **red and black battery wires** at the "Bat" terminal. Neither should move.
+3. Push every **gray motor plug** fully in: on both motor boards and on the green board. Then gently tug each gray wire where it enters its plug. A wire that slides out is the problem.
+4. If it still fails, **show the TA**. It may be a bad cable or motor board.
 
-| Test | Command | Measure | Then type |
-|---|---|---|---|
-| Distance | `d 1000` | How far the axle moved, in mm | `cald <mm>`, e.g. `cald 982` |
-| Turn | `t 720` (two full spins left) | How many degrees it really turned, e.g. stopped 10° short means 710 | `calt <deg>` |
-| Straightness | `d 1000` | Which way it drifts sideways | Veers right: `trim 1.005`. Veers left: `trim 0.995`. Repeat until straight. |
-| Velocity distance | `vd 1000` | Distance in mm | `calvd <mm>` |
-| Velocity turn | `vt 720` | Degrees turned | `calvt <deg>` |
+**Workaround if it can't be fixed:**
+1. Keep the robot battery connected.
+2. Plug the Arduino's USB into a **USB power bank** (a phone charging battery) instead of the laptop.
+3. Tape the power bank to the robot.
 
-- Repeat each test until it lands within about 1 cm or 1°.
-- Each `cal…` command prints an updated config block.
-- Use `t 720` rather than `t 180` for the turn test: the error is 4× bigger and easier to see.
+Both motors work whenever USB power is connected.
 
-Then paste the final `cfg` block into **demo_position**, **demo_velocity** and **robot_setup**.
+---
 
-## 4. Run the demo
+## Laptop setup
 
-1. Upload `demo_position` or `demo_velocity`, then unplug USB. It runs on the battery.
-2. Put the robot on the start mark with the axle on the line, aimed down the 1 m path.
-3. Press **RESET** on the Arduino or power-cycle the battery. The LED blinks for 3 s, stays on while driving, and goes off when finished.
-   - Fast blinking means a motor wasn't found. Check the cables or the `LEFT_ADDR`/`RIGHT_ADDR` values.
-4. Expected run: about **11 s** in total (rubric limit 25 s), stopping for 0.5 s at the 1 m mark.
+- The `SimpleSMClib` library must be in `Documents\Arduino\libraries`.
+- Arduino IDE: **Tools → Board → Arduino Uno**, and **Tools → Port** set to the robot's COM port.
+- Serial Monitor: **115200** baud, line ending **Newline**.
+- If uploading fails with *"cleaning build path … too many levels of symbolic links"*:
+  1. Close all Arduino IDE windows.
+  2. Delete the folder `C:\Users\<you>\AppData\Local\arduino\sketches`. It only holds temporary build files.
+  3. Reopen the IDE.
 
-If you're connected by USB, Serial Monitor prints the time to the midpoint, the total time and the final wheel error.
+**Important:**
+- The **ROBOT CONFIG** block at the top must be **identical in all 3 sketches**. Every sketch writes its PID gains into the motors at startup, so the last one you ran sets the motors.
+- The USB cable is short and tugs the loosely mounted Arduino, so **every test on the floor runs without the cable**:
+  1. Upload with the robot in the air.
+  2. Unplug USB.
+  3. Set the robot down and press **RESET**.
+- The Arduino's status light is hidden under the green board, so you can't see the countdown. After RESET the robot waits about **5 s**, then moves.
 
-**Fixes during the 8-minute demo window** (change the value and re-upload, about 15 s):
+---
+
+## RUN_MODE: what one run does
+
+Near the top of `demo_position` and `demo_velocity`, under *run settings*:
+
+| `RUN_MODE` | The robot… | Use it for |
+|---|---|---|
+| `1` | drives 1 m and stops | distance and straightness tests |
+| `2` | spins one full 360° in place | turn test |
+| `0` | does the full demo: 1 m, 180° turn, 1 m back | real runs |
+
+**Set `RUN_MODE = 0` before the real demo.**
+
+---
+
+## Step 1: check in the air (USB plugged in)
+
+1. Prop the robot up so the wheels spin freely. Connect the battery and USB.
+2. Upload `demo_position` with `RUN_MODE = 1`, then open Serial Monitor.
+3. It prints `RUN_MODE = 1 (drive 1 m and stop)`, then streams lines like `tgtL:…,L:…,tgtR:…,R:…`.
+4. **Good run:**
+   - Both wheels spin forward together.
+   - `L` and `R` stay within about 15° of `tgtL` and `tgtR`.
+   - `Total time` is about **4.7 s**.
+   - `Final wheel error` is a few degrees at most.
+5. **Bad sign:** `L`/`R` fall hundreds of degrees behind, then race after the target stops changing. That means a Kd gain is too high. This happened with position Kd = 0.4, so position Kd is now 0.
+6. Do the same check with `demo_velocity` (lines are `refL:…,L:…`). If it shows the same bad sign, set `VEL_KD` to 0 in all 3 sketches.
+
+---
+
+## Step 2: calibrate on the floor (battery only)
+
+**Setup:**
+- Mark a start line and the 1 m line with tape, plus a straight tape line between them.
+- Measure everything from the **middle of the axle**, the point halfway between the two wheels.
+- After each change, copy the changed value into **all 3 sketches**, re-upload, and run again.
+- Repeat until it lands within about 1 cm.
+
+### Position demo (`demo_position`)
+
+**Distance and straightness** (`RUN_MODE = 1`):
+
+| What you see | Change |
+|---|---|
+| Stopped at X mm instead of 1000 | `WHEEL_DIAM_MM = 70 × X / 1000`. Example: X = 980 gives 68.6 |
+| Drifted D mm to the **right** | `RIGHT_TRIM = 1 + D / 5400`. Example: 20 mm right gives 1.0037 |
+| Drifted D mm to the **left** | `RIGHT_TRIM = 1 − D / 5400` |
+
+**Turn** (`RUN_MODE = 2`, one 360° spin):
+1. Put a small piece of tape on the floor touching the front of the **left wheel**.
+2. Run. After the full spin, the wheel should be back exactly at its tape.
+3. Measure how far it stopped from the tape along its path: **X mm short** or **X mm past**.
+4. Turn error in degrees: `err = X / 0.8`.
+5. Update the track width:
+   - Short: `TRACK_MM = 92 × 360 / (360 − err)`
+   - Past: `TRACK_MM = 92 × 360 / (360 + err)`
+   - Example: 8 mm short → err = 10° → `TRACK_MM = 92 × 360 / 350 = 94.6`.
+
+### Velocity demo (`demo_velocity`)
+
+Do the position calibration first. `WHEEL_DIAM_MM`, `TRACK_MM` and `RIGHT_TRIM` are shared, so the velocity demo starts out close.
+
+| Test | What you see | Change |
+|---|---|---|
+| `RUN_MODE = 1` | Stopped at X mm | `VEL_DIST_TRIM = old × 1000 / X` |
+| `RUN_MODE = 2` | Left wheel X mm short or past its tape; err = X / 0.8 | `VEL_TURN_TRIM = old × 360 / (360 ∓ err)` (− if short, + if past) |
+
+---
+
+## Step 3: full runs (`RUN_MODE = 0`)
+
+1. Put the robot on the start line, aimed down the 1 m path. Press RESET and step back.
+2. **Expected:** about **12 s** for position, about **14 s** for velocity.
+   - The robot cruises at about 250 mm/s (position) and 210 mm/s (velocity), limited by `MAX_RPM`.
+   - The "Cruise rpm" line it prints ignores that limit, so ignore it.
+3. It pauses 0.5 s at the 1 m mark (the midpoint), turns, and drives back.
+4. Check the midpoint stop (≤ 51 mm off) and the final stop (≤ 102 mm off).
+5. **Then add blocks:** start with 6. If the stack wobbles, lower `DRIVE_ACCEL` (400 → 250) and/or `DRIVE_SPEED`.
+
+### Fixes during the 8-minute demo window
+
+Change the value and re-upload; it takes about 15 s.
 
 | Problem | Change |
 |---|---|
-| Stops short or long of 1 m | Position demo: `WHEEL_DIAM_MM × (actual / 1000)`. Velocity demo: `VEL_DIST_TRIM × (1000 / actual)` |
-| Turn is too short or too long | Position demo: `TRACK_MM × (180 / actual°)`. Velocity demo: `VEL_TURN_TRIM × (180 / actual°)` |
-| Comes back to one side of the start | Turn error: about 17 mm sideways per 1° of turn error at 1 m |
-| Curves on straights | `RIGHT_TRIM` ±0.005 |
+| Stops short or long of 1 m | Position: `WHEEL_DIAM_MM × (actual / 1000)`. Velocity: `VEL_DIST_TRIM × (1000 / actual)` |
+| Turn too short or too long | Position: `TRACK_MM × (180 / actual°)`. Velocity: `VEL_TURN_TRIM × (180 / actual°)` |
+| Comes back to one side of the start | Turn error: about 17 mm sideways per 1° of turn error over 1 m. Fix the turn |
+| Curves on the straights | `RIGHT_TRIM` ± 0.003 |
 | Blocks wobble or fall | Lower `DRIVE_ACCEL` (400 → 250) and/or `DRIVE_SPEED` |
-| Smooth with blocks and want it faster | Raise `DRIVE_SPEED` (≤ 0.7 × max rpm × 3.67) and `DRIVE_ACCEL` |
-| Velocity demo hunts or oscillates at stops | Lower `KPOS` (4 → 2) |
+| Velocity demo oscillates at stops | Lower `KPOS` (4 → 2) |
 | Velocity demo stops short of each target | Raise `KPOS` (4 → 6) or `CREEP_RPM` |
+
+---
+
+## robot_setup console (optional, needs USB)
+
+Upload it, open Serial Monitor (115200, Newline), and type `help`.
+
+**Useful commands:**
+
+| Command | What it does |
+|---|---|
+| `scan` | List the motor addresses |
+| `jog L` / `jog R` | Turn one wheel 90°; it should roll the robot forward |
+| `max` | Measure full speed |
+| `pg` / `vg` + `ps` / `vs` | Set gains, then run a step test |
+| `cfg` | Print the config block |
+
+The `d` / `t` / `vd` / `vt` floor tests need the cable, so use the RUN_MODE method above instead.
+
+---
 
 ## How it works (for the report)
 
-- **Trapezoidal profile.** Every move ramps up at a set acceleration, cruises, and ramps down. If a move is too short to reach cruise speed, the profile becomes a triangle.
-- **Position demo.** Every 20 ms both wheels get the next point on the profile as an angle target, using `write_angle`. Each SmartMotor's position PID follows it. Because both wheels track the same moving target, they stay in sync and the robot drives straight. Before the next move, the code waits until both wheels are within 3° (about 1.8 mm) of the target.
-- **Velocity demo.** The rpm command is the profile speed (feed-forward) plus `KPOS × position error`. Wheel position is estimated by integrating the measured rpm (trapezoid rule). This outer loop corrects distance and keeps the two wheels in sync.
-- **Turn.** In place about the axle centre. Each wheel travels π × track × 180/360, in opposite directions.
-- **Wheel geometry.** 70 mm wheel, so 1 m is 1637° of wheel rotation.
+- **Trapezoidal profile.** Every move ramps up at a set acceleration, cruises, then ramps down. A move too short to reach cruise speed uses a triangle profile.
+- **Position demo.** Every 20 ms both wheels get the next point on the profile as an angle target (`write_angle`). Each SmartMotor's position PID follows it. Both wheels track the same moving target, so they stay in sync and the robot drives straight. Before the next move, the code waits until both wheels are within 3° (about 1.8 mm).
+- **Velocity demo.** The rpm command is the profile speed (feed-forward) plus `KPOS × position error`. Wheel position comes from integrating the measured rpm (trapezoid rule). This outer loop fixes distance errors and keeps the wheels in sync.
+- **Turn.** In place about the axle centre. Each wheel travels π × track × 180 / 360, in opposite directions.
+- **Geometry.** 70 mm wheels, so 1 m is 1637° of wheel rotation. The track width is 92 mm (estimated from the CAD; refine it with the turn test).
+
+## Tuning results (for the report)
+
+Measured with `robot_setup`, wheels in the air.
+
+**Position PID**, step tests at Kp = 10, Ki = 0:
+
+| Kd | 90° step overshoot (L/R) | 360° step overshoot (L/R) | 360° final error | Rise time |
+|---|---|---|---|---|
+| 0 | 16.9 / 18.7 % | 4.5 / 4.7 % | −0.2 / −1.2° | 0.52 s |
+| 0.02 | 16.2 / 17.3 % | | | |
+| 0.1 | 12.4 / 12.9 % | | | |
+| 0.2 | 8.0 / 8.9 % | | | |
+| 0.4 | 0.2 / 0.4 % | 0.1 / 0.2 % | −0.4 / −0.6° | 0.52 s |
+
+**Position Kd = 0.4 removes overshoot on single steps, but the demo can't use it.** The demo sends a new target every 20 ms, and with Kd = 0.4 the motors crawled at about 13 rpm instead of following the target at 68 rpm. With Kd = 0, the wheels follow within about 15° and finish within 1°. The demos use **10 / 0 / 0**.
+
+**Velocity PID**, 60 rpm step:
+
+| Kp / Ki / Kd | Overshoot (L/R) | Final error (L/R) |
+|---|---|---|
+| 10 / 5 / 0 | 13.7 / 16.5 % | 1.7 / 1.5 rpm |
+| 10 / 5 / 0.1 | −0.2 / −0.2 % | 1.6 / 1.5 rpm |
+| **10 / 8 / 0.1** (used) | 1.2 / 2.7 % | 0.7 / 0.65 rpm |
